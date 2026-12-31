@@ -16,7 +16,7 @@
         '    Type \'typeof A\' is not assignable to type \'typeof B\'.\n' +
         '      Property \'b\' is missing in type \'A\' but required in type \'B\'.',
 
-        // TypeScript >= 5.3
+        // TypeScript >= 5.3 and < 7
         'No overload matches this call.\n' +
         '  Overload 1 of 2, \'(args_0?: readonly [] | undefined): ClusteredPrototype<[typeof ' +
         'B]>\', gave the following error.\n' +
@@ -24,6 +24,12 @@
         'type \'readonly []\'.\n' +
         '  Overload 2 of 2, \'(...args: Readonly<SuperConstructorInvokeInfo<typeof B>>[]): ' +
         'ClusteredPrototype<[typeof B]>\', gave the following error.\n' +
+        '    Type \'typeof A\' is not assignable to type \'typeof B\'.\n' +
+        '      Property \'b\' is missing in type \'A\' but required in type \'B\'.',
+
+        // TypeScript >= 7
+        'No overload matches this call.\n' +
+        '  The last overload gave the following error.\n' +
         '    Type \'typeof A\' is not assignable to type \'typeof B\'.\n' +
         '      Property \'b\' is missing in type \'A\' but required in type \'B\'.',
     ],

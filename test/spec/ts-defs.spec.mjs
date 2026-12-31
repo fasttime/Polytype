@@ -1,5 +1,5 @@
 /* eslint-env mocha, node */
-/* global maybeIt polytypeMode */
+/* global maybeDescribe maybeIt polytypeMode */
 
 import assert                                               from 'node:assert/strict';
 import { readFile }                                         from 'node:fs/promises';
@@ -10,88 +10,139 @@ import { getImportStatement, getTestCase, processTestCase } from '#eslint-plugin
 import { glob }                                             from 'glob';
 import ts                                                   from 'typescript';
 
+// TypeScript < 7
+function collectMessages(ts, sourceTexts)
+{
+    function doCreateProgram()
+    {
+        const cwd = process.cwd();
+        process.chdir(projectDir);
+        try
+        {
+            const program = createProgram(fileNames, options, host);
+            return program;
+        }
+        finally
+        {
+            process.chdir(cwd);
+        }
+    }
+
+    const
+    {
+        convertCompilerOptionsFromJson,
+        createCompilerHost,
+        createProgram,
+        createSourceFile,
+        flattenDiagnosticMessageText,
+        getPreEmitDiagnostics,
+    } =
+    ts;
+    const { options } = convertCompilerOptionsFromJson(compilerOptions);
+    const fileNames = sourceTexts.map((_, index) => `:${index}`);
+    const sourceFiles = [];
+    const host = createCompilerHost({ });
+    {
+        const { getSourceFile } = host;
+        host.getSourceFile =
+        (fileName, languageVersion, onError) =>
+        {
+            let sourceFile;
+            const match = /^:(?<index>\d+)\.ts$/.exec(fileName);
+            if (match)
+            {
+                const { index } = match.groups;
+                sourceFile = createSourceFile(fileName, sourceTexts[index]);
+                sourceFiles[index] = sourceFile;
+            }
+            else
+                sourceFile = getSourceFile(fileName, languageVersion, onError);
+            return sourceFile;
+        };
+    }
+    const program = doCreateProgram();
+    const messageLists =
+    sourceFiles.map
+    (
+        sourceFile =>
+        getPreEmitDiagnostics(program, sourceFile)
+        .map(({ messageText }) => flattenDiagnosticMessageText(messageText, '\n')),
+    );
+    return messageLists;
+}
+
+// TypeScript >= 7.1
+async function collectMessagesNative(typescriptPkgName, sourceTexts)
+{
+    const { API, flattenDiagnosticMessage, sortAndDeduplicateDiagnostics } =
+    await import(`${typescriptPkgName}/sync`);
+    const { createFileSystemLayer } = await import(`${typescriptPkgName}/fs`);
+    const fileNames = sourceTexts.map((_, index) => join(projectDir, `:${index}.ts`));
+    const api = new API({ cwd: projectDir });
+    try
+    {
+        const { options } =
+        api.parseJsonConfigFileContent
+        ({ compilerOptions, files: fileNames }, { configDirectory: projectDir });
+        const fileSystem =
+        createFileSystemLayer(fileNames.map((fileName, index) => [fileName, sourceTexts[index]]));
+        const snapshot =
+        api.createSnapshot
+        ({ createPrograms: [{ compilerOptions: options, rootFiles: fileNames }], fileSystem });
+        const [program] = snapshot.operation.createdPrograms;
+        // Same diagnostics as returned by `getPreEmitDiagnostics` in TypeScript < 7.
+        const commonDiagnostics =
+        [
+            ...program.getConfigFileParsingDiagnostics(),
+            ...program.getProgramDiagnostics(),
+            ...program.getGlobalDiagnostics(),
+        ];
+        const messageLists =
+        fileNames.map
+        (
+            fileName =>
+            {
+                const diagnostics =
+                sortAndDeduplicateDiagnostics
+                (
+                    [
+                        ...commonDiagnostics,
+                        ...program.getSyntacticDiagnostics(fileName),
+                        ...program.getSemanticDiagnostics(fileName),
+                    ],
+                );
+                const messages =
+                diagnostics.map(diagnostic => flattenDiagnosticMessage(diagnostic, '\n'));
+                return messages;
+            },
+        );
+        return messageLists;
+    }
+    finally
+    {
+        api.close();
+    }
+}
+
 function defineTests(typescriptPkgName)
 {
     const actualize =
     async () =>
     {
-        function doCreateProgram()
-        {
-            const cwd = process.cwd();
-            {
-                const directory = dirname(dirname(__dirname));
-                process.chdir(directory);
-            }
-            try
-            {
-                const program = createProgram(fileNames, options, host);
-                return program;
-            }
-            finally
-            {
-                process.chdir(cwd);
-            }
-        }
-
-        const
-        {
-            default:
-            {
-                convertCompilerOptionsFromJson,
-                createCompilerHost,
-                createProgram,
-                createSourceFile,
-                flattenDiagnosticMessageText,
-                getPreEmitDiagnostics,
-            },
-        } =
-        await import(typescriptPkgName);
-        const { options } = convertCompilerOptionsFromJson(compilerOptions);
         const importStatement = getImportStatement(polytypeMode);
-        const fileNames = [];
+        const sourceTexts = testCases.map(testCase => processTestCase(testCase, importStatement));
+        const { default: ts } = await import(typescriptPkgName);
+        const messageLists =
+        ts.createProgram ?
+        collectMessages(ts, sourceTexts) :
+        await collectMessagesNative(typescriptPkgName, sourceTexts);
         testCases.forEach
         (
             (testCase, index) =>
             {
-                testCase.actualMessages = [];
-                fileNames.push(`:${index}`);
+                testCase.actualMessages = messageLists[index];
             },
         );
-        const sourceFiles = [];
-        const host = createCompilerHost({ });
-        {
-            const { getSourceFile } = host;
-            host.getSourceFile =
-            (fileName, languageVersion, onError) =>
-            {
-                let sourceFile;
-                const match = /^:(?<baseName>\d+)\.ts$/.exec(fileName);
-                if (match)
-                {
-                    const testCase = testCases[match.groups.baseName];
-                    const sourceText = processTestCase(testCase, importStatement);
-                    sourceFile = createSourceFile(fileName, sourceText);
-                    sourceFile.testCase = testCase;
-                    sourceFiles.push(sourceFile);
-                }
-                else
-                    sourceFile = getSourceFile(fileName, languageVersion, onError);
-                return sourceFile;
-            };
-        }
-        const program = doCreateProgram();
-        for (const sourceFile of sourceFiles)
-        {
-            const { actualMessages } = sourceFile.testCase;
-            getPreEmitDiagnostics(program, sourceFile).forEach
-            (
-                ({ messageText }) =>
-                {
-                    const message = flattenDiagnosticMessageText(messageText, '\n');
-                    actualMessages.push(message);
-                },
-            );
-        }
     };
 
     before
@@ -164,6 +215,7 @@ function defineTests(typescriptPkgName)
 }
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+const projectDir = dirname(dirname(__dirname));
 
 const testCases =
 await
@@ -188,7 +240,7 @@ const compilerOptions =
 (() =>
 {
     const { config: { compilerOptions } } =
-    ts.readConfigFile(join(__dirname, '..', '..', 'tsconfig.json'), ts.sys.readFile);
+    ts.readConfigFile(join(projectDir, 'tsconfig.json'), ts.sys.readFile);
     return compilerOptions;
 }
 )();
@@ -210,10 +262,15 @@ describe
             return typescriptPkgNames;
         }
         )();
+        // The API of TypeScript >= 7 requires `process.getBuiltinModule`, which is only available
+        // in Node.js ^20.16 || >=22.3, even if the "engines" field in package.json is less strict.
+        const nativeAPISupported = typeof process.getBuiltinModule === 'function';
         for (const typescriptPkgName of typescriptPkgNames)
         {
-            const title = typescriptPkgName.replace(/^typescript_/, 'TypeScript ');
-            describe(title, () => defineTests(typescriptPkgName));
+            const version = typescriptPkgName.replace(/^typescript_/, '');
+            const supported = nativeAPISupported || parseInt(version, 10) < 7;
+            const title = `TypeScript ${version}`;
+            maybeDescribe(supported, title, () => defineTests(typescriptPkgName));
         }
     },
 );

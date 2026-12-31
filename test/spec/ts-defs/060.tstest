@@ -35,6 +35,8 @@ class D extends classes(A, C)
 class E extends A
 { }
 
+/* eslint-disable @typescript-eslint/no-unsafe-class-instance-assignment */
 const a: A = new D();
 const b: B = new D();
 const c: C = new D();
+/* eslint-enable @typescript-eslint/no-unsafe-class-instance-assignment */

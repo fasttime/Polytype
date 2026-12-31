@@ -130,6 +130,7 @@ describe
             'cannot be called with new',
             () =>
             assert.throwsTypeError
+            // eslint-disable-next-line new-cap
             (() => new Object.prototype.isPrototypeOf(), /\bis not a constructor\b/),
         );
 

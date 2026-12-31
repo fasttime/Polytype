@@ -2,7 +2,8 @@
 
 /* eslint-env node */
 
-(async () => {
+(async () =>
+{
     function addMissingFlag(flag)
     {
         const regExp = RegExp(`${flag}(?![^=])`);

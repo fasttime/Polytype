@@ -2,8 +2,14 @@
 {
     title: 'super.class in static context with indirect superclass',
     expectedMessage:
-    'Argument of type \'typeof A\' is not assignable to parameter of type \'typeof B\'.\n' +
-    '  Property \'b\' is missing in type \'typeof A\' but required in type \'typeof B\'.',
+    [
+        // TypeScript < 7
+        'Argument of type \'typeof A\' is not assignable to parameter of type \'typeof B\'.\n' +
+        '  Property \'b\' is missing in type \'typeof A\' but required in type \'typeof B\'.',
+
+        // TypeScript >= 7
+        'Property \'b\' is missing in type \'typeof A\' but required in type \'typeof B\'.',
+    ],
 }
 */
 

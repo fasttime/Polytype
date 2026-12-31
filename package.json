@@ -45,13 +45,13 @@
     "chai": "4",
     "eslint-formatter-compact": "latest",
     "eslint-plugin-eslint-env": "latest",
-    "glob": "latest",
+    "glob": "10",
     "globals": "latest",
     "gulp": "latest",
     "gulp-eslint-new": "latest",
     "handlebars": "latest",
     "markdown-toc": "latest",
-    "mocha": "latest",
+    "mocha": "10",
     "mocha-bar": "latest",
     "postrequire": "latest",
     "rollup": "latest",
@@ -71,7 +71,8 @@
     "typescript_5.7": "npm:typescript@5.7",
     "typescript_5.8": "npm:typescript@5.8",
     "typescript_5.9": "npm:typescript@5.9",
-    "typescript_6.0": "npm:typescript@6.0"
+    "typescript_6.0": "npm:typescript@6.0",
+    "typescript_7.1": "npm:typescript@7.1"
   },
   "engines": {
     "node": ">=16.0.0"

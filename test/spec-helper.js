@@ -93,7 +93,7 @@
         (target, prop, receiver) =>
         {
             if (prop === 'prototype')
-                ++target.getPrototypeCount;
+                target.getPrototypeCount++;
             const value = Reflect.get(target, prop, receiver);
             return value;
         };
