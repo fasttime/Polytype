@@ -124,6 +124,40 @@ async function collectMessagesNative(typescriptPkgName, sourceTexts)
     }
 }
 
+// The module resolution "node" ignores the "exports" field in package.json and does not support
+// self-referencing.
+function defineNodeModuleResolutionTest(typescriptPkgName, supported)
+{
+    maybeIt
+    (
+        supported,
+        'Module resolution "node"',
+        async () =>
+        {
+            const { default: ts } = await import(typescriptPkgName);
+            const { convertCompilerOptionsFromJson, resolveModuleName, sys } = ts;
+            const packagePrefix = '/node_modules/polytype/';
+            const toProjectPath = path => join(projectDir, path.slice(packagePrefix.length));
+            const host =
+            {
+                fileExists:
+                path => path.startsWith(packagePrefix) && sys.fileExists(toProjectPath(path)),
+                readFile:
+                path =>
+                path.startsWith(packagePrefix) ? sys.readFile(toProjectPath(path)) : undefined,
+            };
+            const { options } = convertCompilerOptionsFromJson({ moduleResolution: 'node' });
+            const moduleName = polytypeMode === 'global' ? 'polytype/global' : 'polytype';
+            const { resolvedModule } = resolveModuleName(moduleName, '/index.ts', options, host);
+            assert.equal
+            (
+                resolvedModule?.resolvedFileName,
+                `${packagePrefix}lib/polytype-${polytypeMode}.d.ts`,
+            );
+        },
+    );
+}
+
 function defineTests(typescriptPkgName)
 {
     const actualize =
@@ -167,7 +201,7 @@ function defineTests(typescriptPkgName)
                 () =>
                 {
                     const { actualMessages } = testCase;
-                    const actualErrorCount = testCase.actualMessages.length;
+                    const actualErrorCount = actualMessages.length;
                     const actualMessagesString =
                     actualMessages.map(message => `\n${message}`).join('');
                     if (expectedMessage === undefined)
@@ -189,7 +223,7 @@ function defineTests(typescriptPkgName)
                             `expected exactly 1 compiler error, but got ${actualErrorCount}:` +
                             `${actualMessagesString}`,
                         );
-                        const [actualMessage] = testCase.actualMessages;
+                        const [actualMessage] = actualMessages;
                         assert
                         (
                             expectedMessage.includes(actualMessage),
@@ -205,7 +239,7 @@ function defineTests(typescriptPkgName)
                             `expected exactly 1 compiler error, but got ${actualErrorCount}:` +
                             `${actualMessagesString}`,
                         );
-                        const [actualMessage] = testCase.actualMessages;
+                        const [actualMessage] = actualMessages;
                         assert.equal(actualMessage, expectedMessage);
                     }
                 },
@@ -268,9 +302,20 @@ describe
         for (const typescriptPkgName of typescriptPkgNames)
         {
             const version = typescriptPkgName.replace(/^typescript_/, '');
-            const supported = nativeAPISupported || parseInt(version, 10) < 7;
+            const isNative = parseInt(version, 10) >= 7;
+            const supported = nativeAPISupported || !isNative;
             const title = `TypeScript ${version}`;
-            maybeDescribe(supported, title, () => defineTests(typescriptPkgName));
+            maybeDescribe
+            (
+                supported,
+                title,
+                () =>
+                {
+                    defineTests(typescriptPkgName);
+                    // TypeScript 7 removed the module resolution "node".
+                    defineNodeModuleResolutionTest(typescriptPkgName, !isNative);
+                },
+            );
         }
     },
 );
