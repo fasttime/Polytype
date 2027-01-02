@@ -99,135 +99,21 @@ task
     (
         async () =>
         {
-            const
-            [
-                { processor: tsTestProcessor },
-                { createConfig },
-                { EslintEnvProcessor },
-                { default: globals },
-                { default: gulpESLintNew },
-            ] =
-            await Promise.all
-            (
-                [
-                    import('#eslint-plugin-tstest'),
-                    import('@origin-1/eslint-config'),
-                    import('eslint-plugin-eslint-env'),
-                    import('globals'),
-                    import('gulp-eslint-new'),
-                ],
-            );
-            const JS_EXAMPLE_RULES =
-            {
-                '@stylistic/comma-dangle':
-                [
-                    'error',
-                    {
-                        'arrays':       'always-multiline',
-                        'objects':      'always-multiline',
-                        'imports':      'always-multiline',
-                        'exports':      'always-multiline',
-                        'functions':    'only-multiline',
-                    },
-                ],
-                '@stylistic/quotes': ['error', 'double'],
-            };
-            const TS_EXAMPLE_RULES = { ...JS_EXAMPLE_RULES };
-            JS_EXAMPLE_RULES['no-unused-vars'] =
-            TS_EXAMPLE_RULES['@typescript-eslint/no-unused-vars'] =
-            [
-                'error',
-                {
-                    args:               'none',
-                    caughtErrors:       'all',
-                    ignoreRestSiblings: true,
-                    vars:               'local',
-                    varsIgnorePattern:  '^(?:Green|WhiteUnit)Circle$',
-                },
-            ];
-            const overrideConfig =
-            await createConfig
-            (
-                { processor: new EslintEnvProcessor() },
-                {
-                    files:              ['**/*.js'],
-                    ignores:            ['src/**/*.js'],
-                    jsVersion:          2022,
-                    languageOptions:    { sourceType: 'commonjs' },
-                },
-                {
-                    files:      ['src/**/*.js'],
-                    jsVersion:  2020,
-                },
-                {
-                    files:      ['**/*.mjs'],
-                    jsVersion:  2022,
-                },
-                {
-                    files:              ['**/*.ts', '**/*.tstest'],
-                    tsVersion:          '4.7.0',
-                },
-                {
-                    files:              ['example/**/*.js'],
-                    languageOptions:    { globals: { ...globals.node } },
-                    rules:              JS_EXAMPLE_RULES,
-                },
-                {
-                    files:              ['example/**/*.ts'],
-                    languageOptions:    { globals: { ...globals.node } },
-                    rules:              TS_EXAMPLE_RULES,
-                },
-                {
-                    files: ['lib/**/*.d.ts'],
-                    rules: { '@stylistic/max-len': 'off' },
-                },
-                {
-                    files:              ['**/*.tstest'],
-                    languageOptions:    { parserOptions: { extraFileExtensions: ['.tstest'] } },
-                    processor:          tsTestProcessor,
-                    rules:
-                    {
-                        '@typescript-eslint/no-extraneous-class':       'off',
-                        '@typescript-eslint/no-misused-new':            'off',
-                        '@typescript-eslint/no-unused-vars':            'off',
-                        '@typescript-eslint/no-useless-constructor':    'off',
-                        'no-duplicate-imports':                         'off',
-                    },
-                },
-                {
-                    files:          ['**/*.json'],
-                    jsonVersion:    'standard',
-                },
-                {
-                    files:              ['tsconfig.json'],
-                    jsonVersion:        'standard',
-                    language:           'json/jsonc',
-                    languageOptions:    { allowTrailingCommas: true },
-                },
-            );
+            const { default: gulpESLintNew } = await import('gulp-eslint-new');
+
             const stream =
             src
             (
                 [
-                    '*.{js,json}',
+                    '*.{js,json,mjs}',
                     'example/**/*.{js,ts}',
+                    'global/**/*.json',
                     'lib/**/*.d.ts',
                     'src/**/*.js',
                     'test/**/*.{js,mjs,tstest}',
                 ],
             )
-            .pipe
-            (
-                gulpESLintNew
-                (
-                    {
-                        configType:         'flat',
-                        overrideConfig,
-                        overrideConfigFile: true,
-                        warnIgnored:        true,
-                    },
-                ),
-            )
+            .pipe(gulpESLintNew({ warnIgnored: true }))
             .pipe(gulpESLintNew.format('compact'))
             .pipe(gulpESLintNew.failAfterError());
             return stream;
